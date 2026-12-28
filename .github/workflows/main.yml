@@ -1,48 +1,49 @@
-name: macOS GUI via Tailscale & TigerVNC
+name: macOS GUI via Tailscale
 
 on:
   workflow_dispatch:
 
 jobs:
-  macos-gui:
+  macos-vnc:
     runs-on: macos-latest
     timeout-minutes: 350
 
     steps:
-      - name: Tailscale 연결
+      - name: 1. macOS 계정 생성 및 화면(GUI) 깨우기
+        run: |
+          # 'macuser' 새 관리자 계정 생성 및 비밀번호 설정
+          sudo dscl . -create /Users/macuser
+          sudo dscl . -create /Users/macuser UserShell /bin/bash
+          sudo dscl . -create /Users/macuser RealName "Mac User"
+          sudo dscl . -create /Users/macuser UniqueID 502
+          sudo dscl . -create /Users/macuser PrimaryGroupID 20
+          sudo dscl . -create /Users/macuser NFSHomeDirectory /Users/macuser
+          sudo createhomedir -c -u macuser
+          sudo dscl . -passwd /Users/macuser "${{ secrets.VNC_PASSWORD }}"
+          sudo dscl . -append /Groups/admin GroupMembership macuser
+
+          # 화면 잠금 해제 및 디스플레이 깨우기 (검은 화면 방지)
+          caffeinate -u -t 20000 &
+          osascript -e 'tell application "System Events" to key code 36' || true
+
+          # macOS 내장 화면 공유(VNC) 활성화
+          sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
+            -activate -configure -access -on \
+            -clientopts -setvnclegacy -vnclegacy yes \
+            -clientopts -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}" \
+            -restart -agent -privs -all
+
+      - name: 2. Tailscale 연결 (모든 설정 완료 후 마지막에 연결)
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           hostname: github-mac
-          args: --accept-dns=false # 외부 도메인 DNS 오류 방지
 
-      - name: TigerVNC 서버 설치 및 실행
-        run: |
-          # Homebrew로 tiger-vnc 설치
-          brew install tiger-vnc
-
-          # VNC 비밀번호 파일 생성
-          mkdir -p ~/.vnc
-          echo "${{ secrets.VNC_PASSWORD }}" | vncpasswd -f > ~/.vnc/passwd
-          chmod 600 ~/.vnc/passwd
-
-          # 기본 GUI 데스크톱 세션(xstartup) 구성
-          cat << 'EOF' > ~/.vnc/xstartup
-          #!/bin/sh
-          unset SESSION_MANAGER
-          unset DBUS_SESSION_BUS_ADDRESS
-          exec /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder &
-          exec /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal
-          EOF
-          chmod +x ~/.vnc/xstartup
-
-          # 5901 포트로 VNC 서버 백그라운드 실행
-          vncserver :1 -geometry 1440x900 -depth 24
-
-      - name: 접속 정보 출력 및 대기
+      - name: 3. 접속 정보 출력 및 대기
         run: |
           echo "=========================================="
-          echo "접속 주소: $(tailscale ip -4):5901"
+          echo "Tailscale IP: $(tailscale ip -4)"
+          echo "사용자 이름: macuser"
           echo "비밀번호: 설정한 VNC_PASSWORD"
           echo "=========================================="
           sleep 20000
