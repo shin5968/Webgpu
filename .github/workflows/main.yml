@@ -1,27 +1,24 @@
 name: macOS GUI via Tailscale
 
 on:
-  workflow_dispatch: # 수동 실행 버튼 활성화
+  workflow_dispatch:
 
 jobs:
   macos-vnc:
-    runs-on: macos-latest # 최신 Apple Silicon(M1/M2 등) 러너 할당
-    timeout-minutes: 350 # 최대 약 5시간 50분 유지
+    runs-on: macos-latest
+    timeout-minutes: 350
 
     steps:
       - name: Tailscale 연결
         uses: tailscale/github-action@v4
         with:
-          oauth-client-id: ""
           authkey: ${{ secrets.TS_AUTHKEY }}
-          args: --hostname=github-mac
+          hostname: github-mac # args 대신 전용 입력값 사용
 
       - name: macOS 화면 공유(VNC) 활성화 및 계정 설정
         run: |
-          # 기본 runner 계정의 비밀번호 설정
           sudo dscl . -passwd /Users/runner "${{ secrets.VNC_PASSWORD }}"
           
-          # macOS 화면 공유 및 VNC 서비스 활성화
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
             -activate -configure -access -on \
             -clientopts -setvnclegacy -vnclegacy yes \
@@ -35,5 +32,4 @@ jobs:
           echo "사용자 이름: runner"
           echo "비밀번호: 설정한 VNC_PASSWORD"
           echo "=========================================="
-          # 세션 유지를 위해 대기 (작업 취소 시 종료됨)
           sleep 20000
