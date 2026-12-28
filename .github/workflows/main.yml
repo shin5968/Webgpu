@@ -1,4 +1,4 @@
-name: macOS GUI via Tailscale
+name: macOS GUI via Tailscale (TCC Bypass)
 
 on:
   workflow_dispatch:
@@ -9,9 +9,9 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      - name: 1. macOS 계정 생성 및 화면(GUI) 깨우기
+      - name: 1. 계정 생성 및 화면 기록 권한(TCC) 강제 부여
         run: |
-          # 'macuser' 새 관리자 계정 생성 및 비밀번호 설정
+          # 'macuser' 관리자 계정 생성
           sudo dscl . -create /Users/macuser
           sudo dscl . -create /Users/macuser UserShell /bin/bash
           sudo dscl . -create /Users/macuser RealName "Mac User"
@@ -22,9 +22,16 @@ jobs:
           sudo dscl . -passwd /Users/macuser "${{ secrets.VNC_PASSWORD }}"
           sudo dscl . -append /Groups/admin GroupMembership macuser
 
-          # 화면 잠금 해제 및 디스플레이 깨우기 (검은 화면 방지)
+          # TCC.db에 원격 화면 공유(screensharingd / ARDAgent) 화면 기록 및 제어 권한 강제 삽입
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "INSERT OR REPLACE INTO access VALUES('kTCCServiceScreenCapture','/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/MacOS/ARDAgent',1,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,1687786159,NULL,NULL,'UNUSED',0);" || true
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "INSERT OR REPLACE INTO access VALUES('kTCCServicePostEvent','/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/MacOS/ARDAgent',1,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,1687786159,NULL,NULL,'UNUSED',0);" || true
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "INSERT OR REPLACE INTO access VALUES('kTCCServiceScreenCapture','/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd',1,2,4,1,NULL,NULL,0,'UNUSED',NULL,0,1687786159,NULL,NULL,'UNUSED',0);" || true
+
+          # 화면 잠금 방지 및 디스플레이 깨우기
           caffeinate -u -t 20000 &
-          osascript -e 'tell application "System Events" to key code 36' || true
 
           # macOS 내장 화면 공유(VNC) 활성화
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
@@ -33,7 +40,7 @@ jobs:
             -clientopts -setvncpw -vncpw "${{ secrets.VNC_PASSWORD }}" \
             -restart -agent -privs -all
 
-      - name: 2. Tailscale 연결 (모든 설정 완료 후 마지막에 연결)
+      - name: 2. Tailscale 연결
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
