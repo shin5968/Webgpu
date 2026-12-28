@@ -15,11 +15,19 @@ jobs:
           authkey: ${{ secrets.TS_AUTHKEY }}
           hostname: github-mac
 
-      - name: macOS 화면 공유(VNC) 활성화 및 계정 설정
+      - name: macOS 화면 공유(VNC) 활성화 및 새 관리자 계정 생성
         run: |
-          # 기존 비밀번호 없이 runner 계정 비밀번호 강제 설정 (실패해도 다음 단계 진행)
-          sudo sysadminctl -adminUser runner -adminPassword "" -resetPasswordFor runner -newPassword "${{ secrets.VNC_PASSWORD }}" || true
-          
+          # 'macuser' 새 관리자 계정 생성 및 비밀번호 설정
+          sudo dscl . -create /Users/macuser
+          sudo dscl . -create /Users/macuser UserShell /bin/bash
+          sudo dscl . -create /Users/macuser RealName "Mac User"
+          sudo dscl . -create /Users/macuser UniqueID 502
+          sudo dscl . -create /Users/macuser PrimaryGroupID 20
+          sudo dscl . -create /Users/macuser NFSHomeDirectory /Users/macuser
+          sudo createhomedir -c -u macuser
+          sudo dscl . -passwd /Users/macuser "${{ secrets.VNC_PASSWORD }}"
+          sudo dscl . -append /Groups/admin GroupMembership macuser
+
           # macOS 화면 공유 및 VNC 서비스 활성화
           sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
             -activate -configure -access -on \
@@ -31,8 +39,8 @@ jobs:
         run: |
           echo "=========================================="
           echo "Tailscale IP: $(tailscale ip -4)"
-          echo "사용자 이름: runner (또는 비워둠)"
-          echo "비밀번호: 설정한 VNC_PASSWORD"
+          echo "사용자 이름: macuser"
+          echo "비밀번호: 설정한 VNC_PASSWORD (8자 초과 시 앞 8자리)"
           echo "=========================================="
           # 세션 유지를 위해 대기 (Actions에서 Cancel 시 종료됨)
           sleep 20000
