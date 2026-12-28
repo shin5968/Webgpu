@@ -1,4 +1,4 @@
-name: macOS GUI via Tailscale & NoMachine
+name: macOS GUI via Tailscale & TigerVNC
 
 on:
   workflow_dispatch:
@@ -14,30 +14,35 @@ jobs:
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           hostname: github-mac
+          args: --accept-dns=false # 외부 도메인 DNS 오류 방지
 
-      - name: 새 관리자 계정 생성 및 NoMachine 설치
+      - name: TigerVNC 서버 설치 및 실행
         run: |
-          # 'macuser' 관리자 계정 생성
-          sudo dscl . -create /Users/macuser
-          sudo dscl . -create /Users/macuser UserShell /bin/bash
-          sudo dscl . -create /Users/macuser RealName "Mac User"
-          sudo dscl . -create /Users/macuser UniqueID 502
-          sudo dscl . -create /Users/macuser PrimaryGroupID 20
-          sudo dscl . -create /Users/macuser NFSHomeDirectory /Users/macuser
-          sudo createhomedir -c -u macuser
-          sudo dscl . -passwd /Users/macuser "${{ secrets.VNC_PASSWORD }}"
-          sudo dscl . -append /Groups/admin GroupMembership macuser
+          # Homebrew로 tiger-vnc 설치
+          brew install tiger-vnc
 
-          # Homebrew로 NoMachine 설치 및 서버 실행
-          brew install --cask nomachine
-          sudo /etc/NX/nxserver --startup
+          # VNC 비밀번호 파일 생성
+          mkdir -p ~/.vnc
+          echo "${{ secrets.VNC_PASSWORD }}" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+
+          # 기본 GUI 데스크톱 세션(xstartup) 구성
+          cat << 'EOF' > ~/.vnc/xstartup
+          #!/bin/sh
+          unset SESSION_MANAGER
+          unset DBUS_SESSION_BUS_ADDRESS
+          exec /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder &
+          exec /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal
+          EOF
+          chmod +x ~/.vnc/xstartup
+
+          # 5901 포트로 VNC 서버 백그라운드 실행
+          vncserver :1 -geometry 1440x900 -depth 24
 
       - name: 접속 정보 출력 및 대기
         run: |
           echo "=========================================="
-          echo "Tailscale IP: $(tailscale ip -4)"
-          echo "포트: 4000 (프로토콜: NX)"
-          echo "사용자 이름: macuser"
+          echo "접속 주소: $(tailscale ip -4):5901"
           echo "비밀번호: 설정한 VNC_PASSWORD"
           echo "=========================================="
           sleep 20000
